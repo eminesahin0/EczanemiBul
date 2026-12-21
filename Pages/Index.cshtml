@@ -1,0 +1,608 @@
+﻿@page
+@model EczanemiBul.Pages.IndexModel
+@{
+    ViewData["Title"] = "EczaneBul";
+}
+
+<link rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+    body {
+        background-color: #f2f8f7;
+    }
+
+    .gizli {
+        display: none !important;
+    }
+
+    .eczane-container {
+        text-align: center;
+        padding: 35px 20px;
+    }
+
+    h1 {
+        color: #087e70;
+        font-size: 42px;
+        font-weight: bold;
+    }
+
+    .arama-kutusu {
+        max-width: 700px;
+        margin: 25px auto;
+        padding: 22px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+    }
+
+        .arama-kutusu input,
+        .arama-kutusu select {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 13px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            margin: 8px 0 12px;
+        }
+
+    .eczane-buton {
+        display: inline-block;
+        background: #087e70;
+        color: white;
+        padding: 12px 20px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        text-decoration: none;
+        margin: 5px;
+    }
+
+        .eczane-buton:hover {
+            background: #05685d;
+            color: white;
+        }
+
+    .sonuclar {
+        margin: 20px auto;
+        max-width: 650px;
+        text-align: left;
+    }
+
+    .sonuc {
+        background: #f7fbfa;
+        padding: 14px;
+        margin: 10px 0;
+        border-radius: 8px;
+        border: 1px solid #e1eeeb;
+    }
+
+    #eczaneHaritasi {
+        width: 100%;
+        height: 430px;
+        border-radius: 10px;
+        z-index: 1;
+    }
+
+    .bilgi {
+        color: #555;
+        font-size: 14px;
+    }
+
+    .ulasim-secimi {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        margin: 10px 0;
+    }
+
+    #rotaBilgisi {
+        margin-top: 15px;
+        padding: 15px;
+        background: #f2f8f7;
+        border-radius: 8px;
+        text-align: left;
+        line-height: 1.6;
+    }
+
+    @@media (max-width: 600px) {
+        h1 {
+            font-size: 32px;
+        }
+
+        #eczaneHaritasi {
+            height: 350px;
+        }
+    }
+</style>
+
+<div class="eczane-container">
+
+    <h1>💊 EczaneBul</h1>
+    <p>İhtiyacın olan eczaneyi kolayca bul!</p>
+
+    <div class="arama-kutusu">
+        <h2>Eczane Ara</h2>
+
+        <form method="get">
+            <input type="text"
+                   name="arama"
+                   value="@Model.Arama"
+                   placeholder="Eczane adı giriniz (ör: Gülçin, Pelikan, Göztepe)..." />
+
+            <button type="submit" class="eczane-buton">
+                Eczane Ara
+            </button>
+
+            <a href="/?nobetci=true" class="eczane-buton">
+                Nöbetçi Eczaneler
+            </a>
+        </form>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Arama) || Model.NobetciAra)
+        {
+            <div class="sonuclar">
+                <h3>Arama Sonuçları</h3>
+
+                @if (Model.Sonuclar.Any())
+                {
+                    @foreach (var eczane in Model.Sonuclar)
+                    {
+                        <div class="sonuc">
+                            💊 @eczane
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p>Aradığınız isimde eczane bulunamadı.</p>
+                }
+            </div>
+        }
+
+        <a href="/?geriAl=true" class="eczane-buton">
+            Son Aramayı Geri Al
+        </a>
+    </div>
+
+    <div class="arama-kutusu">
+        <h2>💊 İlaç Stok Sorgulama</h2>
+
+        <form method="get">
+            <input type="text"
+                   name="ilac"
+                   value="@Model.IlacArama"
+                   placeholder="İlaç adı giriniz (ör: Parol, Aspirin, Majezik)..." />
+
+            <button type="submit" class="eczane-buton">
+                İlaç Ara
+            </button>
+        </form>
+
+        @if (!string.IsNullOrWhiteSpace(Model.IlacArama))
+        {
+            <div class="sonuclar">
+                <h3>İlaç Arama Sonuçları</h3>
+
+                @if (Model.IlacSonuclari.Any())
+                {
+                    @foreach (var sonuc in Model.IlacSonuclari)
+                    {
+                        <div class="sonuc">
+                            💊 @sonuc
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p>Bu ilaç için sonuç bulunamadı.</p>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="arama-kutusu">
+        <h2>📍 Kadıköy - Göztepe Eczaneleri</h2>
+        <p class="bilgi">
+            Haritadaki işaretlere tıklayarak bilgi alabilirsin.
+        </p>
+
+        <div id="eczaneHaritasi"></div>
+
+        <button type="button"
+                class="eczane-buton"
+                onclick="konumumuBul()">
+            Konumumu Bul
+        </button>
+
+        <p id="konumSonuc">
+            @if (Model.KullaniciEnlem.HasValue && Model.KullaniciBoylam.HasValue)
+            {
+                <span>Konumunuz alındı.</span>
+            }
+            else
+            {
+                <span>Varsayılan başlangıç: İstanbul Medeniyet Üniversitesi Göztepe Kampüsü.</span>
+            }
+        </p>
+
+        @if (Model.KonumSonuclari.Any())
+        {
+            <div class="sonuclar">
+                <h3>Yakınındaki Eczaneler</h3>
+
+                @foreach (var eczane in Model.KonumSonuclari)
+                {
+                    <div class="sonuc">
+                        📍 @eczane
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="arama-kutusu">
+        <h2>🚶 Ulaşım ve Yol Tarifi</h2>
+
+        <p class="bilgi">
+            Önce haritadan veya listeden bir eczane seç, sonra ulaşım türünü belirle.
+        </p>
+
+        <label for="eczaneSecimi">Eczane seç:</label>
+        <select id="eczaneSecimi" class="ulasim-secimi">
+            <option value="">Eczane seçiniz</option>
+        </select>
+
+        <label for="ulasimTuru">Ulaşım türü:</label>
+        <select id="ulasimTuru" class="ulasim-secimi">
+            <option value="walking">Yürüyerek</option>
+            <option value="driving">Özel araç</option>
+            <option value="transit">Toplu taşıma</option>
+        </select>
+
+        <button type="button"
+                class="eczane-buton"
+                onclick="rotaOlustur()">
+            Rotayı ve Yol Tarifini Göster
+        </button>
+
+        <div id="rotaBilgisi">
+            Henüz bir eczane ve rota seçilmedi.
+        </div>
+
+        <div class="gizli">
+            <form method="get">
+                <label for="hedefEczane">Dijkstra ile yol hesabı:</label>
+                <select name="hedefEczane" id="hedefEczane">
+                    @foreach (var eczane in Model.HaritaEczaneleri)
+                    {
+                        <option value="@eczane.Ad">@eczane.Ad</option>
+                    }
+                </select>
+
+                <input type="hidden" name="enlem" value="@Model.KullaniciEnlem" />
+                <input type="hidden" name="boylam" value="@Model.KullaniciBoylam" />
+
+                <button type="submit" class="eczane-buton">
+                    En Kısa Düğüm Yolunu Hesapla
+                </button>
+            </form>
+
+            @if (!string.IsNullOrWhiteSpace(Model.RotaMesaji))
+            {
+                <div class="sonuc">
+                    @Model.RotaMesaji
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="arama-kutusu gizli">
+        <h2>📁 JSON ve CSV İşlemleri</h2>
+
+        <p>Mevcut eczane listesini dosya olarak indirebilirsin.</p>
+
+        <a href="/?format=json" class="eczane-buton">
+            JSON İndir
+        </a>
+
+        <a href="/?format=csv" class="eczane-buton">
+            CSV İndir
+        </a>
+
+        <h3>Dosyadan eczane aktar</h3>
+
+        <form method="post"
+              enctype="multipart/form-data"
+              asp-page-handler="DosyaYukle">
+
+            <input type="file"
+                   name="veriDosyasi"
+                   accept=".json,.csv"
+                   required />
+
+            <button type="submit" class="eczane-buton">
+                Dosyayı Yükle
+            </button>
+        </form>
+
+        @if (!string.IsNullOrWhiteSpace(Model.DosyaMesaji))
+        {
+            <p>@Model.DosyaMesaji</p>
+        }
+    </div>
+
+    <div class="arama-kutusu gizli">
+        <h2>📚 Veri Yapıları ve İşlem Bilgileri</h2>
+
+        <h3>Stack - Son arama geçmişi</h3>
+
+        @if (Model.AramaGecmisi.Any())
+        {
+            @foreach (var gecmis in Model.AramaGecmisi)
+            {
+                <div class="sonuc">@gecmis</div>
+            }
+        }
+        else
+        {
+            <p>Henüz arama geçmişi bulunmuyor.</p>
+        }
+
+        <h3>Queue - İşlem sırası</h3>
+
+        @if (Model.KuyrukBilgisi.Any())
+        {
+            @foreach (var islem in Model.KuyrukBilgisi)
+            {
+                <div class="sonuc">@islem</div>
+            }
+        }
+        else
+        {
+            <p>Bu istekte kuyruğa alınan işlem yok.</p>
+        }
+
+        <h3>AVL Ağacı</h3>
+        <p>Eczane isimleri AVL ağacına eklenerek dengeli arama yapısı oluşturulur.</p>
+
+        <h3>Silme işlemi</h3>
+        <form method="get">
+            <select name="sil">
+                @foreach (var eczane in Model.HaritaEczaneleri)
+                {
+                    <option value="@eczane.Ad">@eczane.Ad</option>
+                }
+            </select>
+
+            <button type="submit" class="eczane-buton">
+                Seçilen Eczaneyi Listeden Sil
+            </button>
+        </form>
+    </div>
+
+    <div class="arama-kutusu gizli">
+        <h2>⏱️ Algoritmaların Zaman Karmaşıklığı</h2>
+
+        <div class="sonuc">AVL ekleme: O(log n)</div>
+        <div class="sonuc">AVL arama: O(log n)</div>
+        <div class="sonuc">AVL silme: O(log n)</div>
+        <div class="sonuc">Dijkstra (matris/lineer en küçük düğüm seçimi): O(V² + E)</div>
+        <div class="sonuc">QuickSort: Ortalama O(n log n), en kötü O(n²)</div>
+        <div class="sonuc">MergeSort: O(n log n)</div>
+        <div class="sonuc">Binary Search: O(log n)</div>
+        <div class="sonuc">Stack push/pop: O(1)</div>
+        <div class="sonuc">Queue enqueue/dequeue: O(1)</div>
+    </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const eczaneler = @Html.Raw(Model.EczaneHaritaJson);
+
+    const kampusEnlem = 40.9922;
+    const kampusBoylam = 29.0697;
+
+    const kullaniciEnlem = @(
+        Model.KullaniciEnlem.HasValue
+            ? Model.KullaniciEnlem.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "null"
+    );
+
+    const kullaniciBoylam = @(
+        Model.KullaniciBoylam.HasValue
+            ? Model.KullaniciBoylam.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "null"
+    );
+
+    const harita = L.map('eczaneHaritasi').setView([40.9885, 29.0665], 15);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(harita);
+
+    let kullaniciIsareti = null;
+    let rotaCizgisi = null;
+    let secilenEczane = null;
+
+    const eczaneSecimi = document.getElementById("eczaneSecimi");
+
+    eczaneler.forEach(function(eczane, index) {
+        const marker = L.marker([eczane.enlem, eczane.boylam])
+            .addTo(harita);
+
+        marker.bindPopup(
+            "<b>" + eczane.ad + "</b><br>" +
+            (eczane.nobetci ? "Nöbetçi eczane" : "Eczane") + "<br>" +
+            "<small>" + eczane.adres + "</small>"
+        );
+
+        marker.on("click", function() {
+            eczaneSecimi.value = index;
+            secilenEczane = eczane;
+            marker.openPopup();
+        });
+
+        const option = document.createElement("option");
+        option.value = index;
+        option.textContent = eczane.ad;
+        eczaneSecimi.appendChild(option);
+    });
+
+    eczaneSecimi.addEventListener("change", function() {
+        if (this.value === "") {
+            secilenEczane = null;
+            return;
+        }
+
+        secilenEczane = eczaneler[Number(this.value)];
+
+        harita.setView(
+            [secilenEczane.enlem, secilenEczane.boylam],
+            16
+        );
+    });
+
+    function mesafeKmHesapla(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
+
+    function konumumuBul() {
+        const sonuc = document.getElementById("konumSonuc");
+
+        if (!navigator.geolocation) {
+            sonuc.innerText =
+                "Tarayıcınız konum özelliğini desteklemiyor.";
+            return;
+        }
+
+        sonuc.innerText = "Konumunuz alınıyor...";
+
+        navigator.geolocation.getCurrentPosition(
+            function(position) {
+                const enlem = position.coords.latitude;
+                const boylam = position.coords.longitude;
+
+                window.location.href =
+                    "/?enlem=" + enlem + "&boylam=" + boylam;
+            },
+            function() {
+                sonuc.innerText =
+                    "Konum alınamadı. Lütfen tarayıcı konum iznini kontrol edin.";
+            }
+        );
+    }
+
+    if (kullaniciEnlem !== null && kullaniciBoylam !== null) {
+        kullaniciIsareti = L.marker([
+            kullaniciEnlem,
+            kullaniciBoylam
+        ]).addTo(harita);
+
+        kullaniciIsareti.bindPopup("Bulunduğunuz konum");
+
+        harita.setView([
+            kullaniciEnlem,
+            kullaniciBoylam
+        ], 15);
+    } else {
+        const kampusIsareti = L.marker([kampusEnlem, kampusBoylam]).addTo(harita);
+        kampusIsareti.bindPopup("<b>İstanbul Medeniyet Üniversitesi</b><br>Göztepe Kampüsü (Başlangıç)");
+    }
+
+    function rotaOlustur() {
+        const rotaBilgisi = document.getElementById("rotaBilgisi");
+        const ulasimTuru = document.getElementById("ulasimTuru").value;
+
+        if (!secilenEczane) {
+            rotaBilgisi.innerText =
+                "Lütfen önce bir eczane seçiniz.";
+            return;
+        }
+
+        let baslangicEnlem = kampusEnlem;
+        let baslangicBoylam = kampusBoylam;
+        let ozelKonumVar = false;
+
+        if (kullaniciEnlem !== null && kullaniciBoylam !== null) {
+            baslangicEnlem = kullaniciEnlem;
+            baslangicBoylam = kullaniciBoylam;
+            ozelKonumVar = true;
+        }
+
+        const mesafeKm = mesafeKmHesapla(
+            baslangicEnlem,
+            baslangicBoylam,
+            secilenEczane.enlem,
+            secilenEczane.boylam
+        );
+
+        let dakika = 0;
+        let ulasimAdi = "";
+        let yolTarifi = "";
+
+        if (ulasimTuru === "walking") {
+            dakika = ozelKonumVar
+                ? Math.max(1, Math.round((mesafeKm / 5.0) * 60))
+                : secilenEczane.yurumeyleDakika;
+            ulasimAdi = "Yürüyerek";
+            yolTarifi = secilenEczane.yurumeTarifi;
+        }
+        else if (ulasimTuru === "driving") {
+            dakika = ozelKonumVar
+                ? Math.max(1, Math.round((mesafeKm / 25.0) * 60))
+                : secilenEczane.arabaylaDakika;
+            ulasimAdi = "Özel araçla";
+            yolTarifi = secilenEczane.arabaTarifi;
+        }
+        else {
+            dakika = ozelKonumVar
+                ? Math.max(2, Math.round((mesafeKm / 15.0) * 60) + 3)
+                : secilenEczane.topluTasimaDakika;
+            ulasimAdi = "Toplu taşıma ile";
+            yolTarifi = secilenEczane.topluTasimaTarifi;
+        }
+
+        if (rotaCizgisi) {
+            harita.removeLayer(rotaCizgisi);
+        }
+
+        rotaCizgisi = L.polyline(
+            [
+                [baslangicEnlem, baslangicBoylam],
+                [
+                    (baslangicEnlem + secilenEczane.enlem) / 2,
+                    (baslangicBoylam + secilenEczane.boylam) / 2
+                ],
+                [secilenEczane.enlem, secilenEczane.boylam]
+            ],
+            {
+                color: "#087e70",
+                weight: 5
+            }
+        ).addTo(harita);
+
+        harita.fitBounds(rotaCizgisi.getBounds(), {
+            padding: [30, 30]
+        });
+
+        rotaBilgisi.innerHTML =
+            "<b>Varış noktası:</b> " + secilenEczane.ad +
+            "<br><b>Adres:</b> " + secilenEczane.adres +
+            "<br><b>Ulaşım:</b> " + ulasimAdi +
+            "<br><b>Yaklaşık mesafe:</b> " + mesafeKm.toFixed(2) + " km" +
+            "<br><b>Tahmini süre:</b> " + dakika + " dakika" +
+            "<br><br><b>🧭 Yol Tarifi:</b><br>" + yolTarifi;
+    }
+</script>
